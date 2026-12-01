@@ -1,0 +1,6 @@
+{
+  "mode": "observe",
+  "endpoint": "https://daily-cloudcode-pa.googleapis.com/",
+  "timeout_seconds": 2,
+  "cache_seconds": 10
+}

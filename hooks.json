@@ -1,0 +1,7 @@
+{
+  "network-check": {
+    "PreInvocation": [
+      {"type": "command", "command": "python3 ./check.py", "timeout": 7}
+    ]
+  }
+}
