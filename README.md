@@ -7,21 +7,25 @@
 在**要启用检查的项目**里打开 Agent，复制下面整段发送。新项目会开启拦截，已有项目会沿用原配置。
 
 ```text
-请从 https://github.com/ljyzzZ/agy-network-check 安装 v0.2.0 到 Antigravity：在临时目录克隆该标签，用 agy plugin validate 校验，再用 agy plugin install 做用户级安装。
+请从 https://github.com/ljyzzZ/agy-network-check 安装 v0.3.0 到 Antigravity：在临时目录克隆该标签，用 agy plugin validate 校验，再用 agy plugin install 做用户级安装。
 在当前项目根目录创建 .agents/agy-network-check.json，使用插件的 example-config.json，把 mode 改为 enforce。已有配置就保留。
 最后用 agy plugin list 确认插件已启用，并告诉我项目配置路径和实际模式。
 ```
 
 ## 手动安装
 
-需要 Antigravity CLI（`agy`）、Python 3.8+ 和 curl。已在 macOS 验证。也可以下载 [v0.2.0 安装包](https://github.com/ljyzzZ/agy-network-check/releases/tag/v0.2.0)。
+需要 Antigravity CLI（`agy`）、Python 3.8+ 和 curl。已在 macOS 验证。也可以下载 [v0.3.0 源码包](https://github.com/ljyzzZ/agy-network-check/archive/refs/tags/v0.3.0.zip) 后解压安装。
 
 ```sh
-git clone --depth 1 --branch v0.2.0 https://github.com/ljyzzZ/agy-network-check.git
+git clone --depth 1 --branch v0.3.0 https://github.com/ljyzzZ/agy-network-check.git
 agy plugin install ./agy-network-check
 ```
 
-进入目标项目根目录，复制示例配置。示例默认为 `observe`，要开启拦截就改为 `enforce`。
+## 在桌面端选择模式
+
+Antigravity App 2.34.0 及以上：在左侧 **扩展插件 → 网络预检** 打开配置页，选择项目，核对路径后点 **仅观察** 或 **拦截调用**。出现「已保存」后，下一次模型调用就使用新模式。切换由本机插件保存，无需向 Gemini 发送消息。升级后若侧栏尚未出现入口，退出并重新打开 Antigravity。新增本地项目后可点击 **刷新**。每个文件夹独立配置。
+
+「已安装」里的开关控制整个插件。CLI 或旧版桌面端可以手动设置：进入目标项目根目录，复制示例配置。示例默认为 `observe`，要开启拦截就改为 `enforce`。
 
 ```sh
 mkdir -p .agents

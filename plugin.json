@@ -1,5 +1,5 @@
 {
   "name": "agy-network-check",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "网络预检：仅在带有 .agents/agy-network-check.json 的项目中检查模型服务连通性。"
 }

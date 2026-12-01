@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>网络预检</title>
+<style>
+  * { box-sizing: border-box }
+  body { margin: 0; background: var(--color-background-primary, Canvas); color: var(--color-text-primary, CanvasText); font: 15px/1.55 var(--font-sans, system-ui), sans-serif; color-scheme: light dark }
+  main { max-width: 620px; margin: auto; padding: clamp(18px, 5vw, 48px) }
+  h1 { font-size: 26px; margin: 0 0 26px }
+  header { display: flex; align-items: baseline; justify-content: space-between; gap: 12px }
+  button, select { color: inherit; font: inherit; background: var(--color-background-secondary, ButtonFace); border: 1px solid var(--color-border-primary, GrayText); border-radius: 7px }
+  button { padding: 4px 12px; cursor: pointer }
+  select { display: block; width: 100%; padding: 8px; margin-top: 6px }
+  #path { overflow-wrap: anywhere; font: 13px/1.5 ui-monospace, monospace; color: var(--color-text-secondary, GrayText) }
+  fieldset { border: 0; padding: 0; margin: 26px 0 0 }
+  legend, label[for="project"] { font-weight: 600 }
+  .choice { display: flex; align-items: flex-start; gap: 10px; padding: 12px; margin-top: 8px; border: 1px solid var(--color-border-primary, GrayText); border-radius: 8px; cursor: pointer }
+  .choice:has(:checked) { border-color: var(--color-ring-info, Highlight); background: var(--color-background-info, transparent) }
+  input { margin: 5px 0 0 }
+  small { display: block; color: var(--color-text-secondary, GrayText) }
+  #status { min-height: 1.6em }
+</style>
+<main>
+  <header><h1>网络预检</h1><button type="button" id="refresh" disabled>刷新</button></header>
+  <label for="project">项目</label>
+  <select id="project" disabled><option>正在读取项目…</option></select>
+  <p id="path"></p>
+  <fieldset id="modes" disabled>
+    <legend>探测失败时</legend>
+    <label class="choice"><input type="radio" name="mode" value="observe"><span>仅观察<small>记录失败原因，继续调用模型。</small></span></label>
+    <label class="choice"><input type="radio" name="mode" value="enforce"><span>拦截调用<small>停止本次模型调用，并显示失败原因。</small></span></label>
+  </fieldset>
+  <p id="status" role="status" aria-live="polite"></p>
+</main>
+<script>/* MCP_APPS_SDK */</script>
+<script>
+  const { App, applyDocumentTheme, applyHostStyleVariables } = window.networkCheckSDK;
+  const app = new App({name: '网络预检', version: '0.3.0'}, {});
+  const project = document.querySelector('#project');
+  const modes = document.querySelector('#modes');
+  const refresh = document.querySelector('#refresh');
+  const statusLine = document.querySelector('#status');
+  let projects = [];
+  let busy = false;
+
+  function theme(ctx) {
+    if (ctx?.theme) applyDocumentTheme(ctx.theme);
+    if (ctx?.styles?.variables) applyHostStyleVariables(ctx.styles.variables);
+  }
+  function render(message) {
+    const row = projects.find(item => item.path === project.value);
+    document.querySelector('#path').textContent = row?.path || '';
+    for (const radio of modes.querySelectorAll('input')) radio.checked = radio.value === row?.mode;
+    modes.disabled = busy || !row || Boolean(row.error);
+    project.disabled = busy || !projects.length;
+    refresh.disabled = busy;
+    statusLine.textContent = message || row?.error || (row && !row.mode ? '项目尚未启用预检，选择模式即可启用。' : '');
+  }
+  function populate(rows, message) {
+    const previous = project.value;
+    projects = rows;
+    project.replaceChildren(new Option(rows.length ? '请选择项目' : '未找到本机项目文件夹', ''));
+    for (const row of rows) project.add(new Option(row.name, row.path));
+    if (rows.some(row => row.path === previous)) project.value = previous;
+    else if (rows.length === 1) project.value = rows[0].path;
+    render(message);
+  }
+  async function call(name, args, success) {
+    if (busy) return;
+    busy = true;
+    render(name === 'set_mode' ? '正在保存…' : '正在读取…');
+    try {
+      const result = await app.callServerTool({name, arguments: args});
+      if (result.isError) throw new Error(result.content?.[0]?.text || '操作失败');
+      busy = false;
+      populate(result.structuredContent.projects, success);
+    } catch (error) {
+      busy = false;
+      render(error.message + '。可点击刷新重新读取。');
+    }
+  }
+  project.onchange = () => render();
+  refresh.onclick = () => call('open_settings', {});
+  modes.onchange = (event) => {
+    const row = projects.find(item => item.path === project.value);
+    if (row) call('set_mode', {path: row.path, revision: row.revision, mode: event.target.value},
+                  '已保存，下次模型调用生效。');
+  };
+  app.ontoolresult = result => {
+    if (!busy && result.structuredContent) populate(result.structuredContent.projects);
+  };
+  app.onhostcontextchanged = theme;
+  app.connect().then(() => {
+    theme(app.getHostContext());
+    if (!projects.length) return call('open_settings', {});
+  }).catch(error => { statusLine.textContent = '无法连接 Antigravity：' + error.message; });
+</script>
+</html>
