@@ -1,50 +1,47 @@
 # Antigravity 网络预检
 
-## 安装和迁移
+在 Antigravity 调用 Gemini 前，用一条 HTTPS 请求检查服务是否可达。你可以只记录结果（`observe`），或在探测失败时拦住这次调用并显示原因（`enforce`）。插件每台设备安装一次，各项目独立启用。
 
-这个插件独立于项目。每台设备安装一次，然后在需要检查的项目中创建一份配置即可。macOS 需要 Antigravity CLI（`agy`）、Python 3.8+ 和 curl。Linux 路由检测尚未在真实宿主验证。
+## 一键复制给 Agent
 
-从 [v0.2.0 发布页](https://github.com/ljyzzZ/agy-network-check/releases/tag/v0.2.0) 下载 `agy-network-check-0.2.0.zip`，解压后在包含插件文件夹的目录运行 `agy plugin install ./agy-network-check`。也可以用 Git 安装同一版本：
+在**要启用检查的项目**里打开 Agent，复制下面整段发送。新项目会开启拦截，已有项目会沿用原配置。
+
+```text
+请从 https://github.com/ljyzzZ/agy-network-check 安装 v0.2.0 到 Antigravity：在临时目录克隆该标签，用 agy plugin validate 校验，再用 agy plugin install 做用户级安装。
+在当前项目根目录创建 .agents/agy-network-check.json，使用插件的 example-config.json，把 mode 改为 enforce。已有配置就保留。
+最后用 agy plugin list 确认插件已启用，并告诉我项目配置路径和实际模式。
+```
+
+## 手动安装
+
+需要 Antigravity CLI（`agy`）、Python 3.8+ 和 curl。已在 macOS 验证。也可以下载 [v0.2.0 安装包](https://github.com/ljyzzZ/agy-network-check/releases/tag/v0.2.0)。
 
 ```sh
-git clone --branch v0.2.0 --depth 1 https://github.com/ljyzzZ/agy-network-check.git
+git clone --depth 1 --branch v0.2.0 https://github.com/ljyzzZ/agy-network-check.git
 agy plugin install ./agy-network-check
 ```
 
-进入你在 Antigravity 中打开的项目根目录，运行下面两行：
+进入目标项目根目录，复制示例配置。示例默认为 `observe`，要开启拦截就改为 `enforce`。
 
 ```sh
 mkdir -p .agents
-cp -n "$HOME/.gemini/config/plugins/agy-network-check/example-config.json" .agents/agy-network-check.json
+if [ ! -e .agents/agy-network-check.json ]; then
+  cp -n "$HOME/.gemini/config/plugins/agy-network-check/example-config.json" .agents/agy-network-check.json
+fi
 ```
 
-示例默认为 `observe`，需要拦截时将配置中的 `mode` 改为 `enforce`。重新打开会话，在桌面端「技能与自定义 → 已安装」可查看插件。无配置的项目直接放行。多个挂载目录分别检查，任一拦截即停止。已有旧版项目级 hook 时，迁移完成后移走旧副本，避免重复检查。
+换设备时重复安装即可，示例配置随插件提供。没有配置文件的项目会跳过检查。若从项目级旧版迁移，启用新版后请移走旧插件，避免重复探测。
 
-## 配置
+## 如何确认生效
 
-编辑项目根目录的 `.agents/agy-network-check.json`。脚本在每次调用时重读配置。
+桌面端打开 **技能与自定义 → 已安装**，应能看到 `agy-network-check`。在已配置的项目里新开会话并发送消息，然后检查 `~/Library/Caches/agy-network-check/<项目配置路径摘要>/YYYY-MM-DD.jsonl`。设置了 `XDG_CACHE_HOME` 时，日志在该目录下的 `agy-network-check/`。
 
-| 字段 | 默认 | 用途 |
-| --- | --- | --- |
-| mode | observe | 只记录。改为 enforce 后，探测失败时明确终止本次模型调用并显示中文原因。 |
-| endpoint | https://daily-cloudcode-pa.googleapis.com/ | 本机个人账号 agy 日志中观测到的服务主机；企业或其他部署请核实实际服务端点。配置为不含账号、令牌或查询参数的 HTTPS 地址。 |
-| timeout_seconds | 2 | HTTPS 探测时限，最大 3 秒。 |
-| cache_seconds | 10 | 成功结果的复用时间，上限 60 秒。填 0 可每次重测。 |
+| 日志中的 decision | 含义 |
+|---|---|
+| `allow` | 探测成功，或命中成功缓存，继续调用模型 |
+| `would_block` | 探测失败，观测模式记录原因并放行 |
+| `block` | 探测失败，拦截模式终止本次模型调用 |
 
-探测校验证书与主机名，不跟随重定向。2xx、401、403、404、405 表示该 HTTPS 服务有响应；例如当前主机的根路径返回 404。此判断只涉及连通性，不验证登录资格、推理可用性或出口 IP 白名单。探测遵循进程的代理环境；macOS 也读取系统静态 HTTPS 代理。系统 PAC／SOCKS 且无显式 HTTPS／ALL 代理环境时，记录“无法确认探测路径”。应用专用隧道及远程代理切换可能无法从本机识别。
+默认超时 **2 秒**（`timeout_seconds`），成功结果缓存 **10 秒**（`cache_seconds`）。网络或代理状态变化会使对应缓存失效。探测只验证配置中 `endpoint` 的 HTTPS 连通性，无法判断账号资格；探测通过后网络仍可能变化。若整个 hook 崩溃或被宿主强制超时，Antigravity 仍可能调用模型。
 
-本机路由、网络接口状态、代理设置或配置变化会使对应成功缓存失效；无法获取路由快照时每次重测。同一路由在预检后断线仍有短暂时间差。并发冷启动可能触发多次探测。退出、登录或同步等非模型流量不在这个 hook 的覆盖范围内。
-
-## 看耗时与拦截效果
-
-macOS 日志位于 `~/Library/Caches/agy-network-check/<项目配置路径摘要>/YYYY-MM-DD.jsonl`，Linux 默认在 `~/.cache/agy-network-check/`。设置 XDG_CACHE_HOME 时使用该路径。日志保存时间、模式、allow／would_block／block、原因、缓存命中和脚本耗时；耗时从 Python 脚本进入检查函数时开始。首次写入新一天日志时清理超过 7 天的旧文件。目录内的 last.json 只保存成功时间与状态摘要。
-
-首次使用建议保留 observe。检查真实工作流的耗时与误报后，在目标工作区将 mode 改为 enforce 即可启用拦截。系统网络环境不确定时，提醒用户检查并手动重试。移走项目的配置即可停用该项目；卸载用户级插件可执行 `agy plugin uninstall agy-network-check`。
-
-## 验证边界
-
-在 macOS 的真实 agy 会话中，正常模型调用已通过；使用无服务的本地端口模拟失败时，enforce 返回中文提示、退出码 3、模型输入输出均为 0。模拟网络特征变化时成功缓存失效，失败后可以立即重试。桌面端可在「技能与自定义 → 已安装」查看用户级插件。
-
-脚本捕获探测错误并生成明确的 hook 决策。若宿主没有加载插件，或整个 hook 命令在返回决策前崩溃、被宿主强制超时，实测 agy 仍可调用模型。该机制适合预检提醒与正常运行时的模型拦截；严格约束应用所有流量需使用网络层控制。
-
-[Antigravity hooks](https://antigravity.google/docs/hooks/) · [插件格式](https://antigravity.google/docs/build-plugins/)
+停用单个项目时移走它的配置文件。卸载插件用 `agy plugin uninstall agy-network-check`。
